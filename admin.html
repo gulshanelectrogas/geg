@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin | Gulshan</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="adm-body">
+
+<!-- LOGIN -->
+<div id="loginView" class="login" hidden>
+  <img id="loginLogo" src="assets/logo.png" alt="Gulshan" onerror="this.style.display='none'">
+  <h1>Gulshan Admin</h1>
+  <p>Owner login only</p>
+  <form id="loginForm">
+    <div class="fld"><label for="email">Email</label><input id="email" type="email" required autocomplete="username"></div>
+    <div class="fld"><label for="pass">Password</label><input id="pass" type="password" required autocomplete="current-password"></div>
+    <div class="err" id="loginErr"></div>
+    <button class="btn btn-lg" type="submit">Login</button>
+  </form>
+  <p style="margin-top:14px"><a href="./">&larr; Back to website</a></p>
+</div>
+
+<!-- DASHBOARD -->
+<div id="appView" hidden>
+  <div class="adm-top">
+    <div class="wrap adm-top-in">
+      <h1>Gulshan Admin Dashboard</h1>
+      <a href="./" target="_blank">View website</a>
+      <button class="btn sm btn-ghost" id="logout">Logout</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-t="products">Products</button>
+      <button class="tab" data-t="categories">Categories</button>
+      <button class="tab" data-t="slides">Slideshow</button>
+      <button class="tab" data-t="settings">Settings</button>
+    </div>
+    <div class="panel" id="panel"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
