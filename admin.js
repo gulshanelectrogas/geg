@@ -225,11 +225,11 @@
   function renderCats() {
     var rows = state.cats.map(function (c) {
       var n = state.products.filter(function (p) { return p.category_id === c.id; }).length;
-      return '<tr><td><b>' + esc(c.name) + '</b></td><td>' + n + ' products</td><td>' + c.sort_order + '</td>' +
+      return '<tr><td>' + (c.image_url ? '<img src="' + esc(c.image_url) + '" alt="" style="border-radius:50%;object-fit:cover">' : '') + '</td><td><b>' + esc(c.name) + '</b></td><td>' + n + ' products</td><td>' + c.sort_order + '</td>' +
         '<td><div class="acts"><button class="btn sm" data-edit="' + c.id + '">Edit</button><button class="btn sm danger" data-del="' + c.id + '">Delete</button></div></td></tr>';
     }).join('');
     $('#panel').innerHTML = '<div class="panel-h"><h2>Categories (' + state.cats.length + ')</h2><button class="btn" id="addC">+ Add Category</button></div>' +
-      (state.cats.length ? '<table class="tbl"><thead><tr><th>Name</th><th>Products</th><th>Order</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' :
+      (state.cats.length ? '<table class="tbl"><thead><tr><th></th><th>Name</th><th>Products</th><th>Order</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' :
         '<p class="hint">No categories yet. Example: Fans, Lighting, Cables, Geysers, Pipes, Fittings.</p>');
     $('#addC').onclick = function () { catForm(null); };
     $('#panel').onclick = function (e) {
@@ -243,19 +243,37 @@
     };
   }
   function catForm(c) {
-    var isNew = !c; c = c || { name: '', sort_order: state.cats.length + 1 };
+    var isNew = !c; c = c || { name: '', sort_order: state.cats.length + 1, image_url: '' };
     var d = dlg('<h3>' + (isNew ? 'Add Category' : 'Edit Category') + '</h3><form id="cf">' +
       '<div class="fld"><label>Category name *</label><input name="name" required value="' + esc(c.name) + '"></div>' +
+      '<div class="fld"><label>Category picture (optional)</label>' +
+      (c.image_url ? '<img src="' + esc(c.image_url) + '" alt="" style="width:96px;height:96px;border-radius:50%;object-fit:cover;margin-bottom:6px;border:1px solid var(--line)">' : '') +
+      (c.image_url ? '<label class="chk"><input type="checkbox" name="rm_img"> Remove picture</label>' : '') +
+      '<input type="file" name="file" accept="image/*"><span class="hint">Best size: 600 x 600 px (square). It shows as a round picture with the name below.</span></div>' +
       '<div class="fld"><label>Display order</label><input name="sort_order" type="number" value="' + esc(c.sort_order) + '"></div>' +
       '<div class="row-r"><button type="button" class="btn btn-ghost" id="cancel">Cancel</button><button class="btn" type="submit">Save</button></div></form>');
     $('#cancel', d).onclick = function () { d.close(); };
     $('#cf', d).onsubmit = function (e) {
       e.preventDefault(); var f = e.target, btn = f.querySelector('[type=submit]'); busy(btn, true, 'Save');
-      var row = { name: f.name.value.trim(), sort_order: parseInt(f.sort_order.value, 10) || 0 };
-      if (isNew) row.slug = slugify(row.name) + '-' + Math.random().toString(36).slice(2, 6);
-      (isNew ? sb.from('categories').insert(row) : sb.from('categories').update(row).eq('id', c.id)).then(function (r) {
-        if (r.error) { busy(btn, false, 'Save'); return fail(r.error); }
+      var file = f.file.files[0], rm = !!(f.rm_img && f.rm_img.checked), old = c.image_url;
+      var put = file ? compress(file, 600, 'image/jpeg').then(function (blob) {
+        var path = 'categories/' + uid() + '.jpg';
+        return sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }).then(function (r) {
+          if (r.error) throw r.error; return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+        });
+      }) : Promise.resolve(rm ? null : undefined);
+      put.then(function (url) {
+        var row = { name: f.name.value.trim(), sort_order: parseInt(f.sort_order.value, 10) || 0 };
+        if (url !== undefined) row.image_url = url;
+        if (isNew) row.slug = slugify(row.name) + '-' + Math.random().toString(36).slice(2, 6);
+        return (isNew ? sb.from('categories').insert(row) : sb.from('categories').update(row).eq('id', c.id));
+      }).then(function (r) {
+        if (r.error) throw r.error;
+        if ((file || rm) && old) removeFiles([old]);
         d.close(); toast('Category saved'); loadAll().then(render);
+      }).catch(function (err) {
+        busy(btn, false, 'Save');
+        fail(/image_url/.test((err && err.message) || '') ? new Error('Database needs the category picture update. Run the category SQL in Supabase SQL Editor first.') : err);
       });
     };
   }
