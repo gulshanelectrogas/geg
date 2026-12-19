@@ -263,12 +263,12 @@
   /* ================= SLIDESHOW ================= */
   function renderSlides() {
     var rows = state.slides.map(function (s) {
-      return '<tr><td><img class="slide-prev" src="' + esc(s.image_url) + '" alt=""></td><td><b>' + esc(s.title || '-') + '</b><br><span class="hint">' + esc(s.subtitle || '') + '</span></td>' +
+      return '<tr><td><img class="slide-prev" src="' + esc(s.image_url) + '" alt=""><br><span class="hint">' + (s.mobile_image_url ? 'Mobile banner: yes' : 'Mobile banner: no') + '</span></td><td><b>' + esc(s.title || '-') + '</b><br><span class="hint">' + esc(s.subtitle || '') + '</span></td>' +
         '<td>' + s.sort_order + '</td><td><span class="tag' + (s.active ? '' : ' off') + '">' + (s.active ? 'Active' : 'Hidden') + '</span></td>' +
         '<td><div class="acts"><button class="btn sm" data-edit="' + s.id + '">Edit</button><button class="btn sm danger" data-del="' + s.id + '">Delete</button></div></td></tr>';
     }).join('');
     $('#panel').innerHTML = '<div class="panel-h"><h2>Slideshow Banners (' + state.slides.length + ')</h2><button class="btn" id="addS">+ Add Banner</button></div>' +
-      '<p class="hint" style="margin-bottom:10px">Best banner size: 1600 x 600 px (wide). Text is optional.</p>' +
+      '<p class="hint" style="margin-bottom:10px">Desktop banner: 1600 x 600 px. Mobile banner: 1200 x 900 px. Text is optional.</p>' +
       (state.slides.length ? '<table class="tbl"><thead><tr><th>Banner</th><th>Text</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="hint">No banners yet. The site shows a default blue banner until you add one.</p>');
     $('#addS').onclick = function () { slideForm(null); };
     $('#panel').onclick = function (e) {
@@ -277,15 +277,19 @@
       if (b.dataset.del) {
         var s = state.slides.filter(function (x) { return x.id === b.dataset.del; })[0];
         if (!confirm('Delete this banner?')) return;
-        sb.from('slides').delete().eq('id', s.id).then(function (r) { if (r.error) return fail(r.error); removeFiles([s.image_url]); toast('Banner deleted'); loadAll().then(render); });
+        sb.from('slides').delete().eq('id', s.id).then(function (r) { if (r.error) return fail(r.error); removeFiles([s.image_url, s.mobile_image_url]); toast('Banner deleted'); loadAll().then(render); });
       }
     };
   }
   function slideForm(s) {
-    var isNew = !s; s = s || { image_url: '', title: '', subtitle: '', link: '', sort_order: state.slides.length + 1, active: true };
+    var isNew = !s; s = s || { image_url: '', mobile_image_url: '', title: '', subtitle: '', link: '', sort_order: state.slides.length + 1, active: true };
+    var prev = function (u) { return u ? '<img class="slide-prev" style="width:100%;height:auto;max-height:160px;object-fit:cover;margin-bottom:6px" src="' + esc(u) + '" alt="">' : ''; };
     var d = dlg('<h3>' + (isNew ? 'Add Banner' : 'Edit Banner') + '</h3><form id="sf">' +
-      '<div class="fld"><label>Banner image' + (isNew ? ' *' : '') + '</label>' + (s.image_url ? '<img class="slide-prev" style="width:100%;height:auto;margin-bottom:6px" src="' + esc(s.image_url) + '" alt="">' : '') +
-      '<input type="file" name="file" accept="image/*"' + (isNew ? ' required' : '') + '></div>' +
+      '<div class="fld"><label>Desktop banner (wide)' + (isNew ? ' *' : '') + '</label>' + prev(s.image_url) +
+      '<input type="file" name="file" accept="image/*"' + (isNew ? ' required' : '') + '><span class="hint">Best size: 1600 x 600 px</span></div>' +
+      '<div class="fld"><label>Mobile banner (optional)</label>' + prev(s.mobile_image_url) +
+      (s.mobile_image_url ? '<label class="chk"><input type="checkbox" name="rm_mobile"> Remove mobile banner</label>' : '') +
+      '<input type="file" name="mfile" accept="image/*"><span class="hint">Best size: 1200 x 900 px (4:3). If empty, the desktop banner is used on phones.</span></div>' +
       '<div class="fld"><label>Title (optional)</label><input name="title" value="' + esc(s.title || '') + '"></div>' +
       '<div class="fld"><label>Subtitle (optional)</label><input name="subtitle" value="' + esc(s.subtitle || '') + '"></div>' +
       '<div class="fld"><label>Button link (optional)</label><input name="link" placeholder="#products or https://..." value="' + esc(s.link || '') + '"></div>' +
@@ -293,23 +297,34 @@
       '<label class="chk"><input type="checkbox" name="active"' + (s.active ? ' checked' : '') + '> Show on website</label>' +
       '<div class="row-r"><button type="button" class="btn btn-ghost" id="cancel">Cancel</button><button class="btn" type="submit">Save</button></div></form>');
     $('#cancel', d).onclick = function () { d.close(); };
-    $('#sf', d).onsubmit = function (e) {
-      e.preventDefault(); var f = e.target, btn = f.querySelector('[type=submit]'); busy(btn, true, 'Save');
-      var file = f.file.files[0], oldUrl = s.image_url;
-      Promise.resolve(file ? compress(file, 1800, 'image/jpeg').then(function (blob) {
-        var path = 'slides/' + uid() + '.jpg';
+    function putBanner(file, maxSide, sub) {
+      return compress(file, maxSide, 'image/jpeg').then(function (blob) {
+        var path = 'slides/' + sub + uid() + '.jpg';
         return sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }).then(function (r) {
           if (r.error) throw r.error; return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
         });
-      }) : oldUrl).then(function (url) {
-        var row = { image_url: url, title: f.title.value.trim() || null, subtitle: f.subtitle.value.trim() || null, link: f.link.value.trim() || null,
-          sort_order: parseInt(f.sort_order.value, 10) || 0, active: f.active.checked };
-        return isNew ? sb.from('slides').insert(row) : sb.from('slides').update(row).eq('id', s.id);
+      });
+    }
+    $('#sf', d).onsubmit = function (e) {
+      e.preventDefault(); var f = e.target, btn = f.querySelector('[type=submit]'); busy(btn, true, 'Save');
+      var file = f.file.files[0], mfile = f.mfile.files[0], rmM = !!(f.rm_mobile && f.rm_mobile.checked);
+      var oldD = s.image_url, oldM = s.mobile_image_url, drop = [];
+      Promise.resolve(file ? putBanner(file, 1800, '') : oldD).then(function (durl) {
+        return Promise.resolve(mfile ? putBanner(mfile, 1400, 'm-') : (rmM ? null : (oldM || null))).then(function (murl) {
+          var row = { image_url: durl, mobile_image_url: murl, title: f.title.value.trim() || null, subtitle: f.subtitle.value.trim() || null,
+            link: f.link.value.trim() || null, sort_order: parseInt(f.sort_order.value, 10) || 0, active: f.active.checked };
+          return isNew ? sb.from('slides').insert(row) : sb.from('slides').update(row).eq('id', s.id);
+        });
       }).then(function (r) {
         if (r.error) throw r.error;
-        if (file && oldUrl) removeFiles([oldUrl]);
+        if (file && oldD) drop.push(oldD);
+        if ((mfile || rmM) && oldM) drop.push(oldM);
+        removeFiles(drop);
         d.close(); toast('Banner saved'); loadAll().then(render);
-      }).catch(function (err) { busy(btn, false, 'Save'); fail(err); });
+      }).catch(function (err) {
+        busy(btn, false, 'Save');
+        fail(/mobile_image_url/.test((err && err.message) || '') ? new Error('Database needs the mobile banner update. Run add-mobile-banner.sql in Supabase SQL Editor first.') : err);
+      });
     };
   }
 

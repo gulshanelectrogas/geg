@@ -102,14 +102,17 @@
         '<a class="btn" href="#products">Shop Now</a></div></div>';
       return;
     }
+    el.style.setProperty('--mob-ratio', sl.every(function (x) { return safeUrl(x.mobile_image_url); }) ? '4 / 3' : '16 / 9');
     var html = sl.map(function (s, i) {
       var link = s.link && (/^#/.test(s.link) || safeUrl(s.link)) ? s.link : '';
       var txt = (s.title || s.subtitle || link) ?
         '<div class="slide-text">' + (s.title ? '<h2>' + esc(s.title) + '</h2>' : '') +
         (s.subtitle ? '<p>' + esc(s.subtitle) + '</p>' : '') +
         (link ? '<a class="btn" href="' + esc(link) + '">Shop Now</a>' : '') + '</div>' : '';
-      return '<div class="slide' + (i ? '' : ' active') + '"><img src="' + esc(s.image_url) + '" alt="' + esc(s.title || 'Banner') + '"' +
-        (i ? ' loading="lazy"' : '') + '>' + txt + '</div>';
+      var mob = safeUrl(s.mobile_image_url);
+      return '<div class="slide' + (i ? '' : ' active') + (txt ? ' has-text' : '') + '"><picture>' +
+        (mob ? '<source media="(max-width:820px)" srcset="' + esc(mob) + '">' : '') +
+        '<img src="' + esc(s.image_url) + '" alt="' + esc(s.title || 'Banner') + '"' + (i ? ' loading="lazy"' : '') + '></picture>' + txt + '</div>';
     }).join('');
     if (sl.length > 1) {
       html += '<button class="arrow prev" aria-label="Previous">&#8249;</button><button class="arrow next" aria-label="Next">&#8250;</button><div class="dots">' +
