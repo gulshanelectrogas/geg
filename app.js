@@ -140,10 +140,12 @@
   }
 
   function renderCats() {
-    var counts = {}; state.products.forEach(function (p) { counts[p.category_id] = (counts[p.category_id] || 0) + 1; });
-    var h = '<button class="chip' + (state.cat === 'all' ? ' on' : '') + '" data-c="all">All</button>';
+    var allIcon = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+    var h = '<button class="cat-tile' + (state.cat === 'all' ? ' on' : '') + '" data-c="all"><span class="cat-img cat-all">' + allIcon + '</span><span class="cat-name">All</span></button>';
     state.cats.forEach(function (c) {
-      h += '<button class="chip' + (state.cat === c.id ? ' on' : '') + '" data-c="' + esc(c.id) + '">' + esc(c.name) + '</button>';
+      var img = safeUrl(c.image_url);
+      var inner = img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<b>' + esc((c.name || '?').trim().charAt(0).toUpperCase()) + '</b>';
+      h += '<button class="cat-tile' + (state.cat === c.id ? ' on' : '') + '" data-c="' + esc(c.id) + '"><span class="cat-img">' + inner + '</span><span class="cat-name">' + esc(c.name) + '</span></button>';
     });
     $('#cats').innerHTML = h;
     $('#catsSec').hidden = state.cats.length === 0;
@@ -208,7 +210,7 @@
 
   /* ---------- events ---------- */
   $('#cats').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip'); if (!b) return;
+    var b = e.target.closest('.cat-tile'); if (!b) return;
     state.cat = b.dataset.c; renderCats(); renderProducts();
     $('#products').scrollIntoView({ behavior: 'smooth' });
   });
